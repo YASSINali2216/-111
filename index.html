@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تفادي المكعبات</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090d18;color:white;
+ font-family:Arial,sans-serif;
+ display:flex;justify-content:center;align-items:center;
+ min-height:100vh;overflow:hidden
+}
+#game{
+ width:min(95vw,850px);height:min(90vh,650px);
+ position:relative;background:#111a2c;
+ border:2px solid #293b5b;border-radius:18px;
+ overflow:hidden;touch-action:none
+}
+canvas{width:100%;height:100%;display:block}
+#hud{
+ position:absolute;top:15px;left:15px;right:15px;
+ display:flex;justify-content:space-between;
+ pointer-events:none;font-size:18px;font-weight:bold
+}
+.panel{
+ position:absolute;inset:0;display:flex;
+ align-items:center;justify-content:center;
+ background:#080d18d9;z-index:5
+}
+.box{
+ width:min(85%,390px);padding:25px;
+ text-align:center;background:#19253b;
+ border:1px solid #34496c;border-radius:18px;
+ position:relative
+}
+h1{margin-top:5px;color:#65d5ff}
+button{
+ border:0;border-radius:10px;padding:12px 20px;
+ margin:6px;background:#168bd0;color:white;
+ font-size:16px;font-weight:bold;cursor:pointer
+}
+button:hover{filter:brightness(1.2)}
+.difficulty{background:#344767}
+#close{
+ position:absolute;top:8px;left:8px;
+ background:#a83242;padding:7px 12px
+}
+.hidden{display:none!important}
+small{color:#b8c7dc;line-height:2}
+</style>
+</head>
+<body>
+
+<div id="game">
+<canvas id="canvas"></canvas>
+
+<div id="hud">
+ <span>⭐ النقاط: <b id="score">0</b></span>
+ <span>🪙 العملات: <b id="coins">0</b></span>
+</div>
+
+<div class="panel" id="menu">
+ <div class="box">
+  <h1>تفادي المكعبات</h1>
+  <p>حرّك اللاعب وابتعد عن المكعبات!</p>
+  <p>اختر مستوى الصعوبة:</p>
+  <button onclick="startGame('easy')">سهل</button>
+  <button onclick="startGame('normal')">متوسط</button>
+  <button onclick="startGame('hard')">صعب</button>
+  <br>
+  <small>اسحب اللاعب بالماوس أو بإصبعك للتحرك.</small>
+ </div>
+</div>
+
+<div class="panel hidden" id="gameover">
+ <div class="box">
+  <button id="close" onclick="showMenu()">X</button>
+  <h1>انتهت اللعبة!</h1>
+  <p>نتيجتك: <b id="finalScore">0</b></p>
+  <p>اختر الصعوبة للعب مجددًا:</p>
+  <button onclick="startGame('easy')">سهل</button>
+  <button onclick="startGame('normal')">متوسط</button>
+  <button onclick="startGame('hard')">صعب</button>
+ </div>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const game=document.getElementById("game");
+
+let W,H,player,obstacles,coins;
+let score=0,collected=0;
+let speed=3,spawn=0,coinSpawn=0;
+let running=false,dragging=false;
+let difficulty="normal";
+let lastTime=0;
+
+function resize(){
+ W=canvas.width=game.clientWidth;
+ H=canvas.height=game.clientHeight;
+ if(player){
+  player.y=H-90;
+  player.x=Math.min(player.x,W-25);
+ }
+}
+window.addEventListener("resize",resize);
+resize();
+
+function showMenu(){
+ running=false;
+ document.getElementById("gameover").classList.add("hidden");
+ document.getElementById("menu").classList.remove("hidden");
+}
+
+function startGame(level){
+ difficulty=level;
+ speed=level==="easy"?3:level==="normal"?4.5:6;
+ score=0;collected=0;
+ spawn=0;coinSpawn=0;
+ obstacles=[];coins=[];
+ player={x:W/2,y:H-90,size:23};
+ document.getElementById("score").textContent=0;
+ document.getElementById("coins").textContent=0;
+ document.getElementById("menu").classList.add("hidden");
+ document.getElementById("gameover").classList.add("hidden");
+ running=true;
+ lastTime=performance.now();
+ requestAnimationFrame(loop);
+}
+
+function pointerMove(e){
+ if(!running)return;
+ const rect=canvas.getBoundingClientRect();
+ const x=(e.clientX-rect.left)*W/rect.width;
+ player.x=Math.max(25,Math.min(W-25,x));
+}
+canvas.addEventListener("pointerdown",e=>{
+ dragging=true;
+ canvas.setPointerCapture(e.pointerId);
+ pointerMove(e);
+});
+canvas.addEventListener("pointermove",e=>{
+ if(dragging)pointerMove(e);
+});
+canvas.addEventListener("pointerup",()=>dragging=false);
+canvas.addEventListener("pointercancel",()=>dragging=false);
+
+function addObstacle(){
+ const size=25+Math.random()*35;
+ const shape=Math.floor(Math.random()*3);
+ obstacles.push({
+  x:30+Math.random()*(W-60),
+  y:-size,size,shape,
+  rotation:Math.random()*0.5
+ });
+}
+
+function addCoin(){
+ const size=12;
+ let x,y,valid=false;
+ for(let tries=0;tries<15;tries++){
+  x=25+Math.random()*(W-50);
+  y=-30-Math.random()*100;
+  valid=!obstacles.some(o=>
+   Math.abs(o.x-x)<o.size+size+12 &&
+   Math.abs(o.y-y)<o.size+size+12
+  );
+  if(valid)break;
+ }
+ if(valid)coins.push({x,y,size});
+}
+
+function drawPlayer(){
+ ctx.save();
+ ctx.shadowColor="#43d9ff";
+ ctx.shadowBlur=20;
+ ctx.fillStyle="#36c9ff";
+ ctx.beginPath();
+ ctx.arc(player.x,player.y,player.size,0,Math.PI*2);
+ ctx.fill();
+ ctx.shadowBlur=0;
+ ctx.fillStyle="#fff";
+ ctx.beginPath();
+ ctx.arc(player.x-7,player.y-5,4,0,Math.PI*2);
+ ctx.arc(player.x+7,player.y-5,4,0,Math.PI*2);
+ ctx.fill();
+ ctx.restore();
+}
+
+function drawObstacle(o){
+ ctx.save();
+ ctx.translate(o.x,o.y);
+ ctx.rotate(o.rotation);
+ ctx.fillStyle=["#ff526b","#a46bff","#ff9d42"][o.shape];
+ ctx.shadowColor=ctx.fillStyle;
+ ctx.shadowBlur=12;
+ if(o.shape===0){
+  ctx.fillRect(-o.size/2,-o.size/2,o.size,o.size);
+ }else if(o.shape===1){
+  ctx.beginPath();
+  ctx.moveTo(0,-o.size/2);
+  ctx.lineTo(o.size/2,o.size/2);
+  ctx.lineTo(-o.size/2,o.size/2);
+  ctx.closePath();ctx.fill();
+ }else{
+  ctx.beginPath();
+  ctx.roundRect(-o.size/2,-o.size/2,o.size,o.size,12);
+  ctx.fill();
+ }
+ ctx.restore();
+}
+
+function drawCoin(c){
+ ctx.save();
+ ctx.fillStyle="#ffd84b";
+ ctx.shadowColor="#ffd84b";
+ ctx.shadowBlur=15;
+ ctx.beginPath();
+ ctx.arc(c.x,c.y,c.size,0,Math.PI*2);
+ ctx.fill();
+ ctx.fillStyle="#a56a00";
+ ctx.font="bold 15px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("$",c.x,c.y+5);
+ ctx.restore();
+}
+
+function endGame(){
+ running=false;
+ document.getElementById("finalScore").textContent=score;
+ document.getElementById("gameover").classList.remove("hidden");
+}
+
+function loop(time){
+ if(!running)return;
+ const dt=Math.min((time-lastTime)/16.67,2);
+ lastTime=time;
+
+ ctx.clearRect(0,0,W,H);
+
+ // خلفية اللعب
+ ctx.strokeStyle="#1b2941";
+ ctx.lineWidth=1;
+ for(let x=0;x<W;x+=40){
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+ }
+
+ score+=Math.floor(dt);
+ speed+=0.0008*dt;
+
+ spawn+=dt;
+ coinSpawn+=dt;
+
+ if(spawn>Math.max(22,65-speed*5)){
+  addObstacle();spawn=0;
+ }
+ if(coinSpawn>95){
+  addCoin();coinSpawn=0;
+ }
+
+ obstacles.forEach(o=>{
+  o.y+=(speed+score/500)*dt;
+  drawObstacle(o);
+
+  const dx=player.x-o.x;
+  const dy=player.y-o.y;
+  if(Math.abs(dx)<player.size+o.size*.4 &&
+     Math.abs(dy)<player.size+o.size*.4){
+   endGame();return;
+  }
+ });
+
+ coins.forEach(c=>{
+  c.y+=speed*dt;
+  drawCoin(c);
+  if(Math.hypot(player.x-c.x,player.y-c.y)<player.size+c.size){
+   c.collected=true;
+   collected++;
+   document.getElementById("coins").textContent=collected;
+   score+=25;
+  }
+ });
+
+ obstacles=obstacles.filter(o=>o.y<H+70);
+ coins=coins.filter(c=>c.y<H+40&&!c.collected);
+
+ drawPlayer();
+
+ document.getElementById("score").textContent=score;
+ if(running)requestAnimationFrame(loop);
+}
+
+</script>
+</body>
+</html>
