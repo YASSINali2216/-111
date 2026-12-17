@@ -2,642 +2,538 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SPACE SURVIVOR 3.0</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مغامرة تفادي المكعبات</title>
 
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;background:#030611;color:white;
- font-family:Arial,sans-serif;
- display:flex;justify-content:center;align-items:center;
- min-height:100vh;overflow:hidden
+ margin:0;background:#101b2c;color:white;
+ font-family:Arial,sans-serif;text-align:center;
 }
+header{padding:12px;background:#1a2940}
+.stats{display:flex;justify-content:center;gap:20px;flex-wrap:wrap;padding:10px}
+button,select{padding:10px;border:0;border-radius:8px;cursor:pointer}
+button{background:#63d6a3;font-weight:bold}
 #game{
- width:min(96vw,900px);height:min(92vh,680px);
- position:relative;background:#080d22;
- border:2px solid #33416c;border-radius:18px;overflow:hidden
+ display:block;width:min(96vw,900px);height:auto;
+ margin:auto;background:#142238;border:2px solid #526a88;
+ touch-action:none;
 }
-canvas{width:100%;height:100%;display:block;touch-action:none}
-#hud{
- position:absolute;top:10px;left:10px;right:10px;
- display:flex;justify-content:space-between;align-items:center;
- z-index:2;pointer-events:none;font-size:15px;font-weight:bold
+.overlay{
+ position:fixed;inset:0;background:#000c;
+ display:flex;justify-content:center;align-items:center;
 }
-#hud button{pointer-events:auto;margin:0;padding:9px}
-.panel{
- position:absolute;inset:0;background:#050713ed;
- display:flex;align-items:center;justify-content:center;
- z-index:5;padding:12px
-}
-.box{
- width:min(95%,430px);max-height:90%;overflow:auto;
- background:#121c39;border:1px solid #40518a;
- border-radius:20px;padding:22px;text-align:center
-}
-h1{color:#65d9ff}
-button{
- background:#176fc0;color:white;border:0;
- border-radius:10px;padding:12px 17px;
- margin:5px;font-size:15px;font-weight:bold;cursor:pointer
-}
-button:disabled{opacity:.4}
-.secondary{background:#36486c}
-.red{background:#b52f48}
-.hidden{display:none!important}
-.item{
- background:#202e50;border-radius:12px;
- padding:12px;margin:9px 0;text-align:right;
- overflow:auto
-}
-.item button{float:left}
-small{color:#b7c8e8;line-height:2}
-#closeShop{
- position:absolute;top:10px;left:10px;
- background:#c63750;z-index:10;font-size:20px
-}
+.panel{background:#1a2940;padding:25px;border-radius:15px;width:min(90%,400px)}
+.hidden{display:none}
+#shop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:5}
+.shopItem{display:flex;justify-content:space-between;gap:10px;margin:15px 0}
 </style>
 </head>
 
 <body>
-<div id="game">
 
-<canvas id="canvas"></canvas>
+<header>
+<h2>🎮 مغامرة تفادي المكعبات</h2>
+</header>
 
-<div id="hud">
- <span>❤️ <b id="lives">3</b></span>
- <span>🪙 <b id="coins">0</b></span>
- <span>⭐ <b id="score">0</b></span>
- <button onclick="openShop()">🛒</button>
+<div class="stats">
+<span>النقاط: <b id="score">0</b></span>
+<span>القلوب: <b id="lives">❤️❤️❤️</b></span>
+<span>المستوى: <b id="level">1</b></span>
+<span>العملات: <b id="coins">0</b> 🪙</span>
+<button onclick="openShop()">المتجر</button>
 </div>
 
-<div class="panel" id="menu">
- <div class="box">
-  <h1>🚀 SPACE SURVIVOR</h1>
-  <p>أهلاً بك في الفضاء!</p>
-  <p>اختر مستوى الصعوبة</p>
-  <button onclick="start('easy')">سهل</button>
-  <button onclick="start('normal')">متوسط</button>
-  <button onclick="start('hard')">صعب</button>
-  <p>🪙 رصيدك: <b id="menuCoins">0</b></p>
-  <button onclick="openShop()">🛒 المتجر</button>
-  <p><small>حرّك السفينة بالماوس أو الإصبع.</small></p>
- </div>
+<canvas id="game" width="900" height="560"></canvas>
+
+<div class="overlay" id="startScreen">
+<div class="panel">
+<h1>تفادى المكعبات!</h1>
+<p>حرّك اللاعب بالماوس أو بإصبعك.</p>
+<select id="difficulty">
+<option value=".75">سهلة</option>
+<option value="1" selected>متوسطة</option>
+<option value="1.3">صعبة</option>
+</select>
+<br><br>
+<button onclick="startGame()">ابدأ اللعب</button>
+</div>
 </div>
 
-<div class="panel hidden" id="shop">
- <button id="closeShop" onclick="closeShop()">✕</button>
- <div class="box">
-  <h1>🛒 متجر التطويرات</h1>
-  <p>🪙 رصيدك: <b id="shopMoney">0</b></p>
-  <div id="items"></div>
-  <button class="secondary" onclick="closeShop()">رجوع</button>
- </div>
+<div class="overlay hidden" id="endScreen">
+<div class="panel">
+<h2 id="endTitle">انتهت اللعبة</h2>
+<p id="endText"></p>
+<button onclick="startGame()">إعادة اللعب</button>
+</div>
 </div>
 
-<div class="panel hidden" id="over">
- <div class="box">
-  <h1>💥 انتهت الرحلة!</h1>
-  <p>نتيجتك: <b id="finalScore">0</b></p>
-  <p>🪙 رصيدك: <b id="finalCoins">0</b></p>
-  <button onclick="start('normal')">إعادة اللعب</button>
-  <button onclick="showMenu()">القائمة الرئيسية</button>
-  <button onclick="openShop()">المتجر</button>
- </div>
+<div class="overlay hidden" id="shop">
+<div class="panel">
+<button onclick="closeShop()">❌</button>
+<h2>المتجر 🛒</h2>
+<p>رصيدك: <b id="shopCoins">0</b></p>
+<div class="shopItem">
+<span>درع إضافي</span>
+<button onclick="buy('shield',30)">30 🪙</button>
 </div>
-
+<div class="shopItem">
+<span>قلب إضافي</span>
+<button onclick="buy('heart',45)">45 🪙</button>
+</div>
+<div class="shopItem">
+<span>إبطاء مؤقت</span>
+<button onclick="buy('slow',35)">35 🪙</button>
+</div>
+<p id="shopMessage"></p>
+</div>
 </div>
 
 <script>
-const canvas=document.getElementById("canvas");
+const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-const game=document.getElementById("game");
 
-let W,H,ship;
-let meteors=[],bullets=[],hearts=[],coinsDrops=[],particles=[],stars=[];
-let lives=3,score=0;
-let coins=Number(localStorage.coins||0);
-let upgrades=JSON.parse(localStorage.upgrades||
-'{"fire":0,"shield":0,"magnet":0}');
-
+let score=0,coins=0,lives=3,level=1;
 let running=false;
-let difficulty="normal";
-let last=0,meteorTimer=0,heartTimer=0,coinTimer=0,fireTimer=0;
-let shieldCharges=0;
-let invincible=0;
+let obstacles=[],drops=[],particles=[];
+let boss=null,bossDefeated=false;
+let shield=0,slowUntil=0;
+let difficulty=1;
+let lastTime=0,spawnTimer=0,coinTimer=0;
+let lastBossDamage=0;
 
-const settings={
- easy:{speed:2,spawn:75,heart:300,coin:250},
- normal:{speed:4,spawn:48,heart:360,coin:300},
- hard:{speed:6,spawn:27,heart:450,coin:360}
+const player={
+ x:450,y:490,targetX:450,targetY:490,r:17,invuln:0
 };
 
-const shopItems=[
- {id:"fire",name:"⚡ سرعة إطلاق النار",cost:30,desc:"إطلاق أسرع."},
- {id:"shield",name:"🛡️ درع الحماية",cost:50,desc:"حماية إضافية من اصطدام واحد."},
- {id:"magnet",name:"🧲 مغناطيس العملات",cost:40,desc:"يجذب العملات نحو السفينة."}
-];
-
-function resize(){
- W=canvas.width=game.clientWidth;
- H=canvas.height=game.clientHeight;
- initStars();
-}
-window.addEventListener("resize",resize);
-
-function initStars(){
- stars=Array.from({length:100},()=>({
-  x:Math.random()*W,y:Math.random()*H,
-  size:Math.random()*2+.5,speed:Math.random()*1.5+.3
- }));
-}
-resize();
-
-function save(){
- localStorage.coins=coins;
- localStorage.upgrades=JSON.stringify(upgrades);
- updateHUD();
-}
-
 function updateHUD(){
- document.getElementById("lives").textContent=lives;
+ document.getElementById("score").textContent=Math.floor(score);
  document.getElementById("coins").textContent=coins;
- document.getElementById("score").textContent=score;
- document.getElementById("menuCoins").textContent=coins;
- document.getElementById("shopMoney").textContent=coins;
+ document.getElementById("lives").textContent=
+ "❤️".repeat(lives)+"🖤".repeat(5-lives);
+ document.getElementById("level").textContent=level;
+ document.getElementById("shopCoins").textContent=coins;
 }
 
-function show(id){
- ["menu","shop","over"].forEach(x=>
- document.getElementById(x).classList.toggle("hidden",x!==id)
- );
-}
-
-function showMenu(){
- running=false;
- show("menu");
- updateHUD();
-}
-
-function start(level){
- difficulty=level;
- lives=3;
- score=0;
- meteors=[];bullets=[];hearts=[];
- coinsDrops=[];particles=[];
- meteorTimer=0;heartTimer=0;coinTimer=0;fireTimer=0;
- shieldCharges=upgrades.shield;
- invincible=0;
-
- ship={x:W/2,y:H-85,r:20};
+function startGame(){
+ score=0;coins=0;lives=3;level=1;
+ shield=0;slowUntil=0;
+ obstacles=[];drops=[];particles=[];
+ boss=null;bossDefeated=false;
+ lastBossDamage=0;
+ player.x=450;player.y=490;
+ player.targetX=450;player.targetY=490;
+ player.invuln=0;
+ difficulty=Number(document.getElementById("difficulty").value);
  running=true;
- updateHUD();
- show("none");
- last=performance.now();
+ document.getElementById("startScreen").classList.add("hidden");
+ document.getElementById("endScreen").classList.add("hidden");
+ document.getElementById("shop").classList.add("hidden");
+ lastTime=performance.now();
  requestAnimationFrame(loop);
 }
 
-// التحكم بالسفينة
-
-function moveShip(e){
- if(!running)return;
- const r=canvas.getBoundingClientRect();
- ship.x=Math.max(25,Math.min(W-25,(e.clientX-r.left)*W/r.width));
- ship.y=Math.max(H*.35,Math.min(H-35,(e.clientY-r.top)*H/r.height));
+function endGame(won=false){
+ running=false;
+ document.getElementById("endTitle").textContent=
+ won?"🏆 انتصرت على الزعيم!":"انتهت اللعبة";
+ document.getElementById("endText").textContent=
+ "نتيجتك: "+Math.floor(score)+" | العملات: "+coins;
+ document.getElementById("endScreen").classList.remove("hidden");
 }
 
-canvas.addEventListener("pointerdown",e=>{
- canvas.setPointerCapture(e.pointerId);
- moveShip(e);
-});
-canvas.addEventListener("pointermove",e=>{
- if(e.buttons||e.pointerType==="touch")moveShip(e);
-});
+function random(a,b){return Math.random()*(b-a)+a}
 
-// الخلفية
-
-function background(dt){
- ctx.fillStyle="#070b1c";
- ctx.fillRect(0,0,W,H);
-
- stars.forEach(s=>{
-  s.y+=s.speed*dt;
-  if(s.y>H)s.y=0;
-  ctx.fillStyle="white";
-  ctx.globalAlpha=.6;
-  ctx.beginPath();
-  ctx.arc(s.x,s.y,s.size,0,Math.PI*2);
-  ctx.fill();
- });
- ctx.globalAlpha=1;
-
- ctx.fillStyle="#34256f";
- ctx.beginPath();
- ctx.arc(W*.15,H*.22,38,0,Math.PI*2);
- ctx.fill();
-
- ctx.fillStyle="#174b79";
- ctx.beginPath();
- ctx.arc(W*.84,H*.47,27,0,Math.PI*2);
- ctx.fill();
-}
-
-// السفينة
-
-function drawShip(){
- ctx.save();
- ctx.translate(ship.x,ship.y);
-
- if(invincible>0){
-  ctx.globalAlpha=.4+.6*Math.sin(performance.now()*.02);
- }
-
- ctx.shadowColor="#45dfff";
- ctx.shadowBlur=20;
- ctx.fillStyle="#39cfff";
-
- ctx.beginPath();
- ctx.moveTo(0,-27);
- ctx.lineTo(20,20);
- ctx.lineTo(0,11);
- ctx.lineTo(-20,20);
- ctx.closePath();
- ctx.fill();
-
- ctx.fillStyle="white";
- ctx.beginPath();
- ctx.ellipse(0,-3,5,10,0,0,Math.PI*2);
- ctx.fill();
-
- ctx.fillStyle="#ff9d38";
- ctx.beginPath();
- ctx.moveTo(-7,18);
- ctx.lineTo(0,32+Math.random()*5);
- ctx.lineTo(7,18);
- ctx.fill();
-
- if(shieldCharges>0){
-  ctx.strokeStyle="#55ffff";
-  ctx.lineWidth=3;
-  ctx.beginPath();
-  ctx.arc(0,0,35,0,Math.PI*2);
-  ctx.stroke();
- }
-
- ctx.restore();
-}
-
-// إنشاء النيازك
-
-function createMeteor(){
- let r=15+Math.random()*23;
- meteors.push({
-  x:r+Math.random()*(W-r*2),
-  y:-40,r,
-  speed:settings[difficulty].speed*(.7+Math.random()*.7),
-  rot:Math.random()*6,
-  seed:Math.random()*10
+function spawnObstacle(){
+ let size=random(20,45);
+ let shapes=["square","diamond","hex"];
+ obstacles.push({
+ x:random(size,900-size),y:-size,size,
+ v:random(150,240)*difficulty*(1+level*.07),
+ rot:0,spin:random(-2,2),
+ shape:shapes[Math.floor(random(0,3))],
+ fire:false
  });
 }
 
-function drawMeteor(m){
- ctx.save();
- ctx.translate(m.x,m.y);
- ctx.rotate(m.rot);
- ctx.fillStyle="#a66d56";
- ctx.strokeStyle="#e7a27e";
- ctx.lineWidth=2;
- ctx.beginPath();
-
- for(let i=0;i<9;i++){
-  let a=i*Math.PI*2/9;
-  let r=m.r*(.75+Math.sin(i*5+m.seed)*.2);
-  let x=Math.cos(a)*r,y=Math.sin(a)*r;
-  if(i===0)ctx.moveTo(x,y);
-  else ctx.lineTo(x,y);
- }
- ctx.closePath();
- ctx.fill();
- ctx.stroke();
- ctx.restore();
+function spawnCoin(){
+ drops.push({
+ x:random(25,875),y:-20,r:10,v:150
+ });
 }
 
-// انفجار
+function startBoss(){
+ if(boss||bossDefeated)return;
+ lastBossDamage=score;
+ boss={
+ x:450,y:100,w:150,h:90,
+ hp:100+level*18,
+ maxHp:100+level*18,
+ fireTimer:1
+ };
+ obstacles=[];
+}
 
-function explosion(x,y){
- for(let i=0;i<20;i++){
-  let a=Math.random()*Math.PI*2;
-  let speed=Math.random()*5+1;
+function bossAttack(dt){
+ if(!boss)return;
+
+ boss.x+=Math.sin(performance.now()/700)*90*dt;
+ boss.x=Math.max(90,Math.min(810,boss.x));
+
+ boss.fireTimer-=dt;
+
+ if(boss.fireTimer<=0){
+  let count=Math.min(5,2+Math.floor(level/3));
+
+  for(let i=0;i<count;i++){
+   let spread=(i-(count-1)/2)*.2;
+   let fiery=Math.random()<.35;
+
+   obstacles.push({
+    x:boss.x+random(-60,60),
+    y:145,size:fiery?25:18,
+    v:220+level*13,
+    vx:spread*160,
+    rot:0,spin:2,
+    shape:"meteor",fire:fiery
+   });
+  }
+
+  boss.fireTimer=Math.max(.5,1.4-level*.03);
+ }
+}
+
+function burst(x,y,color){
+ for(let i=0;i<15;i++){
   particles.push({
-   x,y,
-   vx:Math.cos(a)*speed,
-   vy:Math.sin(a)*speed,
-   life:1,
-   size:Math.random()*5+2
+   x,y,vx:random(-120,120),
+   vy:random(-120,120),
+   life:.5,color
   });
  }
 }
 
-function updateParticles(dt){
- particles.forEach(p=>{
-  p.x+=p.vx*dt;
-  p.y+=p.vy*dt;
-  p.life-=.035*dt;
-  ctx.globalAlpha=Math.max(0,p.life);
-  ctx.fillStyle="#ffad45";
-  ctx.beginPath();
-  ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
-  ctx.fill();
- });
- ctx.globalAlpha=1;
- particles=particles.filter(p=>p.life>0);
-}
+function hitPlayer(){
+ if(player.invuln>0)return;
 
-// إطلاق النار
-
-function fire(dt){
- fireTimer+=dt;
- let rate=Math.max(5,17-upgrades.fire*2);
-
- if(fireTimer>=rate){
-  fireTimer=0;
-  bullets.push({x:ship.x,y:ship.y-25});
- }
-}
-
-function drawBullets(dt){
- bullets.forEach(b=>{
-  b.y-=10*dt;
-  ctx.fillStyle="#65edff";
-  ctx.shadowColor="#65edff";
-  ctx.shadowBlur=12;
-  ctx.fillRect(b.x-3,b.y,6,17);
-  ctx.shadowBlur=0;
- });
- bullets=bullets.filter(b=>b.y>-20);
-}
-
-// جمع الأرواح
-
-function drawHeart(h){
- ctx.save();
- ctx.fillStyle="#ff416b";
- ctx.shadowColor="#ff416b";
- ctx.shadowBlur=15;
- ctx.font="27px Arial";
- ctx.textAlign="center";
- ctx.fillText("♥",h.x,h.y);
- ctx.restore();
-}
-
-// العملات
-
-function drawCoin(c){
- ctx.save();
- ctx.fillStyle="#ffd84b";
- ctx.shadowColor="#ffd84b";
- ctx.shadowBlur=15;
- ctx.beginPath();
- ctx.arc(c.x,c.y,10,0,Math.PI*2);
- ctx.fill();
- ctx.fillStyle="#9b6900";
- ctx.font="bold 12px Arial";
- ctx.textAlign="center";
- ctx.fillText("$",c.x,c.y+4);
- ctx.restore();
-}
-
-// خسارة حياة
-
-function loseLife(){
- if(invincible>0)return;
-
- if(shieldCharges>0){
-  shieldCharges--;
-  invincible=100;
+ if(shield>0){
+  shield--;
+  player.invuln=1;
+  burst(player.x,player.y,"#65eaff");
   return;
  }
 
  lives--;
- invincible=100;
-
- explosion(ship.x,ship.y);
+ player.invuln=1.3;
+ burst(player.x,player.y,"red");
  updateHUD();
 
- if(lives<=0){
-  endGame();
+ if(lives<=0)endGame();
+}
+
+function update(dt){
+ score+=dt*12;
+ level=1+Math.floor(score/500);
+
+ if(score>=2500&&!boss&&!bossDefeated){
+  startBoss();
  }
-}
 
-function endGame(){
- running=false;
- document.getElementById("finalScore").textContent=score;
- document.getElementById("finalCoins").textContent=coins;
- show("over");
-}
+ player.x+=(player.targetX-player.x)*Math.min(1,dt*12);
+ player.y+=(player.targetY-player.y)*Math.min(1,dt*12);
 
-// المتجر
+ player.x=Math.max(17,Math.min(883,player.x));
+ player.y=Math.max(235,Math.min(543,player.y));
+ player.invuln=Math.max(0,player.invuln-dt);
 
-function openShop(){
- running=false;
- renderShop();
- updateHUD();
- show("shop");
-}
+ let slow=performance.now()<slowUntil?.55:1;
 
-function closeShop(){
- if(ship && lives>0 && document.getElementById("over").classList.contains("hidden")
- && document.getElementById("menu").classList.contains("hidden")){
-  running=true;
-  last=performance.now();
-  show("none");
-  requestAnimationFrame(loop);
- }else if(document.getElementById("over").classList.contains("hidden")){
-  show("menu");
+ if(!boss){
+  spawnTimer-=dt;
+  if(spawnTimer<=0){
+   spawnObstacle();
+   spawnTimer=Math.max(.22,.8-level*.035)/difficulty;
+  }
  }else{
-  show("over");
+  bossAttack(dt);
+ }
+
+ coinTimer-=dt;
+ if(coinTimer<=0){
+  spawnCoin();
+  coinTimer=1.3;
+ }
+
+ for(let o of obstacles){
+  o.y+=o.v*dt*slow;
+  o.x+=(o.vx||0)*dt*slow;
+  o.rot+=o.spin*dt;
+
+  if(Math.hypot(o.x-player.x,o.y-player.y)<o.size*.6+player.r){
+   o.y=700;
+   hitPlayer();
+  }
+ }
+
+ obstacles=obstacles.filter(o=>o.y<650);
+
+ for(let d of drops){
+  d.y+=d.v*dt*slow;
+
+  if(Math.hypot(d.x-player.x,d.y-player.y)<d.r+player.r){
+   coins++;
+   score+=20;
+   d.y=700;
+   updateHUD();
+  }
+ }
+
+ drops=drops.filter(d=>d.y<600);
+
+ if(boss){
+  if(Math.abs(player.x-boss.x)<75&&
+     Math.abs(player.y-boss.y)<55){
+   hitPlayer();
+  }
+
+  // يتلقى الزعيم ضرراً تدريجياً مع تقدم اللاعب
+  if(score-lastBossDamage>=100){
+   let hits=Math.floor((score-lastBossDamage)/100);
+   boss.hp-=hits*(8+level*1.5);
+   lastBossDamage+=hits*100;
+
+   if(boss.hp<=0){
+    boss=null;
+    bossDefeated=true;
+    score+=500;
+    burst(450,100,"gold");
+    endGame(true);
+   }
+  }
+ }
+
+ for(let p of particles){
+  p.x+=p.vx*dt;
+  p.y+=p.vy*dt;
+  p.life-=dt;
+ }
+
+ particles=particles.filter(p=>p.life>0);
+ updateHUD();
+}
+
+function drawBackground(){
+ ctx.fillStyle="#101b2c";
+ ctx.fillRect(0,0,900,560);
+
+ ctx.strokeStyle="rgba(150,180,220,.1)";
+
+ for(let x=0;x<900;x+=45){
+  ctx.beginPath();ctx.moveTo(x,0);
+  ctx.lineTo(x,560);ctx.stroke();
+ }
+
+ for(let y=0;y<560;y+=45){
+  ctx.beginPath();ctx.moveTo(0,y);
+  ctx.lineTo(900,y);ctx.stroke();
  }
 }
 
-function renderShop(){
- const box=document.getElementById("items");
- box.innerHTML="";
+function drawPlayer(){
+ ctx.save();
+ ctx.translate(player.x,player.y);
 
- shopItems.forEach(item=>{
-  let level=upgrades[item.id];
-  let cost=item.cost*(level+1);
-
-  let div=document.createElement("div");
-  div.className="item";
-  div.innerHTML=`
-   <b>${item.name}</b><br>
-   <small>${item.desc}<br>
-   المستوى: ${level}/5<br>
-   السعر: ${cost} 🪙</small>
-  `;
-
-  let button=document.createElement("button");
-  button.textContent=level>=5?"مكتمل":"شراء";
-  button.disabled=level>=5||coins<cost;
-  button.onclick=()=>buy(item);
-
-  div.appendChild(button);
-  box.appendChild(div);
- });
-}
-
-function buy(item){
- let level=upgrades[item.id];
- let cost=item.cost*(level+1);
-
- if(level>=5||coins<cost)return;
-
- coins-=cost;
- upgrades[item.id]++;
-
- if(item.id==="shield"&&ship){
-  shieldCharges++;
+ if(player.invuln>0&&Math.floor(performance.now()/90)%2===0){
+  ctx.globalAlpha=.3;
  }
 
- save();
- renderShop();
+ ctx.shadowBlur=20;
+ ctx.shadowColor="#65eaff";
+ ctx.fillStyle="#65d9ee";
+
+ ctx.beginPath();
+ ctx.moveTo(0,-21);
+ ctx.lineTo(18,15);
+ ctx.lineTo(0,9);
+ ctx.lineTo(-18,15);
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.restore();
 }
 
-// حلقة اللعبة
+function drawObstacle(o){
+ ctx.save();
+ ctx.translate(o.x,o.y);
+ ctx.rotate(o.rot);
+
+ ctx.fillStyle=o.fire?"#ff602d":"#9ba9bb";
+ ctx.shadowBlur=12;
+ ctx.shadowColor=o.fire?"orange":"white";
+
+ if(o.shape==="diamond"||o.shape==="meteor"){
+  ctx.beginPath();
+  ctx.moveTo(0,-o.size);
+  ctx.lineTo(o.size,0);
+  ctx.lineTo(0,o.size);
+  ctx.lineTo(-o.size,0);
+  ctx.closePath();
+  ctx.fill();
+ }else if(o.shape==="hex"){
+  ctx.beginPath();
+  for(let i=0;i<6;i++){
+   let a=i*Math.PI/3;
+   ctx.lineTo(Math.cos(a)*o.size,Math.sin(a)*o.size);
+  }
+  ctx.closePath();ctx.fill();
+ }else{
+  ctx.fillRect(-o.size/2,-o.size/2,o.size,o.size);
+ }
+
+ ctx.restore();
+}
+
+function drawBoss(){
+ if(!boss)return;
+
+ ctx.save();
+ ctx.translate(boss.x,boss.y);
+
+ ctx.shadowBlur=25;
+ ctx.shadowColor="#b14dff";
+ ctx.fillStyle="#783ca8";
+
+ ctx.beginPath();
+ ctx.moveTo(-75,-20);
+ ctx.lineTo(-50,-50);
+ ctx.lineTo(-20,-35);
+ ctx.lineTo(0,-65);
+ ctx.lineTo(20,-35);
+ ctx.lineTo(50,-50);
+ ctx.lineTo(75,-20);
+ ctx.lineTo(55,45);
+ ctx.lineTo(-55,45);
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.shadowBlur=0;
+ ctx.fillStyle="#ff536e";
+ ctx.fillRect(-35,-10,18,12);
+ ctx.fillRect(17,-10,18,12);
+
+ ctx.restore();
+
+ ctx.fillStyle="#47283f";
+ ctx.fillRect(320,18,260,15);
+
+ ctx.fillStyle="#ff536e";
+ ctx.fillRect(320,18,260*(boss.hp/boss.maxHp),15);
+
+ ctx.strokeStyle="white";
+ ctx.strokeRect(320,18,260,15);
+
+ ctx.fillStyle="white";
+ ctx.font="bold 18px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("الزعيم العملاق",450,60);
+}
+
+function draw(){
+ drawBackground();
+
+ for(let d of drops){
+  ctx.fillStyle="#ffd45e";
+  ctx.shadowBlur=15;
+  ctx.shadowColor="gold";
+  ctx.beginPath();
+  ctx.arc(d.x,d.y,d.r,0,Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur=0;
+ }
+
+ obstacles.forEach(drawObstacle);
+
+ for(let p of particles){
+  ctx.globalAlpha=Math.max(0,p.life*2);
+  ctx.fillStyle=p.color;
+  ctx.fillRect(p.x,p.y,4,4);
+ }
+ ctx.globalAlpha=1;
+
+ drawBoss();
+ drawPlayer();
+
+ if(shield>0){
+  ctx.strokeStyle="#65eaff";
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.arc(player.x,player.y,27,0,Math.PI*2);
+  ctx.stroke();
+ }
+}
 
 function loop(time){
  if(!running)return;
 
- let dt=Math.min((time-last)/16.67,2);
- last=time;
+ let dt=Math.min(.033,(time-lastTime)/1000||0);
+ lastTime=time;
 
- background(dt);
-
- let config=settings[difficulty];
-
- meteorTimer+=dt;
- heartTimer+=dt;
- coinTimer+=dt;
-
- if(invincible>0)invincible-=dt;
-
- fire(dt);
- drawBullets(dt);
- updateParticles(dt);
-
- if(meteorTimer>=config.spawn){
-  createMeteor();
-  meteorTimer=0;
- }
-
- if(heartTimer>=config.heart){
-  hearts.push({
-   x:25+Math.random()*(W-50),
-   y:-30
-  });
-  heartTimer=0;
- }
-
- if(coinTimer>=config.coin){
-  coinsDrops.push({
-   x:25+Math.random()*(W-50),
-   y:-30
-  });
-  coinTimer=0;
- }
-
- // النيازك والطلقات
-
- for(let i=meteors.length-1;i>=0;i--){
-  let m=meteors[i];
-
-  m.y+=m.speed*dt;
-  m.rot+=.01*dt;
-  drawMeteor(m);
-
-  let destroyed=false;
-
-  for(let j=bullets.length-1;j>=0;j--){
-   let b=bullets[j];
-
-   if(Math.hypot(m.x-b.x,m.y-b.y)<m.r+5){
-    explosion(m.x,m.y);
-
-    meteors.splice(i,1);
-    bullets.splice(j,1);
-
-    score+=10;
-    destroyed=true;
-    break;
-   }
-  }
-
-  if(destroyed)continue;
-
-  if(Math.hypot(m.x-ship.x,m.y-ship.y)<m.r+ship.r){
-   meteors.splice(i,1);
-   loseLife();
-
-   if(!running)return;
-   continue;
-  }
-
-  if(m.y>H+60)meteors.splice(i,1);
- }
-
- // القلوب = أرواح إضافية
-
- for(let i=hearts.length-1;i>=0;i--){
-  let h=hearts[i];
-
-  h.y+=config.speed*.65*dt;
-  drawHeart(h);
-
-  if(Math.hypot(ship.x-h.x,ship.y-h.y)<35){
-   lives++;
-   hearts.splice(i,1);
-   updateHUD();
-   continue;
-  }
-
-  if(h.y>H+30)hearts.splice(i,1);
- }
-
- // العملات = المتجر
-
- for(let i=coinsDrops.length-1;i>=0;i--){
-  let c=coinsDrops[i];
-
-  if(upgrades.magnet>0){
-   let d=Math.hypot(ship.x-c.x,ship.y-c.y);
-   if(d<120+upgrades.magnet*50){
-    c.x+=(ship.x-c.x)*.05*dt;
-    c.y+=(ship.y-c.y)*.05*dt;
-   }
-  }
-
-  c.y+=config.speed*.65*dt;
-  drawCoin(c);
-
-  if(Math.hypot(ship.x-c.x,ship.y-c.y)<35){
-   coins++;
-   coinsDrops.splice(i,1);
-   save();
-   continue;
-  }
-
-  if(c.y>H+30)coinsDrops.splice(i,1);
- }
-
- drawShip();
- updateHUD();
+ update(dt);
+ draw();
 
  if(running)requestAnimationFrame(loop);
 }
 
-updateHUD();
-show("menu");
+// تحريك اللاعب بالماوس واللمس
+function movePlayer(e){
+ let rect=canvas.getBoundingClientRect();
 
+ player.targetX=(e.clientX-rect.left)*900/rect.width;
+ player.targetY=(e.clientY-rect.top)*560/rect.height;
+
+ player.targetX=Math.max(17,Math.min(883,player.targetX));
+ player.targetY=Math.max(235,Math.min(543,player.targetY));
+}
+
+canvas.addEventListener("pointermove",movePlayer);
+canvas.addEventListener("pointerdown",movePlayer);
+
+// المتجر
+function openShop(){
+ if(!running)return;
+ document.getElementById("shop").classList.remove("hidden");
+ document.getElementById("shopCoins").textContent=coins;
+}
+
+function closeShop(){
+ document.getElementById("shop").classList.add("hidden");
+}
+
+function buy(type,cost){
+ if(coins<cost){
+  document.getElementById("shopMessage").textContent="عملات غير كافية!";
+  return;
+ }
+
+ if(type==="heart"&&lives>=5){
+  document.getElementById("shopMessage").textContent="وصلت للحد الأقصى من القلوب!";
+  return;
+ }
+
+ coins-=cost;
+
+ if(type==="shield")shield++;
+ if(type==="heart")lives++;
+ if(type==="slow")slowUntil=performance.now()+8000;
+
+ document.getElementById("shopMessage").textContent="تم الشراء بنجاح!";
+ updateHUD();
+}
+
+draw();
+updateHUD();
 </script>
+
 </body>
 </html>
