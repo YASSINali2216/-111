@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SPACE SURVIVOR</title>
+<title>SPACE SURVIVOR 3.0</title>
+
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;background:#050713;color:white;
+ margin:0;background:#030611;color:white;
  font-family:Arial,sans-serif;
  display:flex;justify-content:center;align-items:center;
  min-height:100vh;overflow:hidden
@@ -19,14 +20,15 @@ body{
 }
 canvas{width:100%;height:100%;display:block;touch-action:none}
 #hud{
- position:absolute;top:12px;right:15px;left:15px;
- display:flex;justify-content:space-between;
- font-weight:bold;font-size:16px;pointer-events:none
+ position:absolute;top:10px;left:10px;right:10px;
+ display:flex;justify-content:space-between;align-items:center;
+ z-index:2;pointer-events:none;font-size:15px;font-weight:bold
 }
+#hud button{pointer-events:auto;margin:0;padding:9px}
 .panel{
- position:absolute;inset:0;background:#050713eF;
+ position:absolute;inset:0;background:#050713ed;
  display:flex;align-items:center;justify-content:center;
- z-index:5;padding:15px
+ z-index:5;padding:12px
 }
 .box{
  width:min(95%,430px);max-height:90%;overflow:auto;
@@ -37,48 +39,57 @@ h1{color:#65d9ff}
 button{
  background:#176fc0;color:white;border:0;
  border-radius:10px;padding:12px 17px;
- margin:6px;font-size:15px;font-weight:bold;cursor:pointer
+ margin:5px;font-size:15px;font-weight:bold;cursor:pointer
 }
-button:hover{filter:brightness(1.2)}
+button:disabled{opacity:.4}
 .secondary{background:#36486c}
+.red{background:#b52f48}
+.hidden{display:none!important}
 .item{
  background:#202e50;border-radius:12px;
- padding:12px;margin:9px 0;text-align:right
+ padding:12px;margin:9px 0;text-align:right;
+ overflow:auto
 }
 .item button{float:left}
-.hidden{display:none!important}
 small{color:#b7c8e8;line-height:2}
+#closeShop{
+ position:absolute;top:10px;left:10px;
+ background:#c63750;z-index:10;font-size:20px
+}
 </style>
 </head>
-<body>
 
+<body>
 <div id="game">
+
 <canvas id="canvas"></canvas>
 
 <div id="hud">
- <span>⭐ النقاط: <b id="score">0</b></span>
- <span>❤️ القلوب: <b id="hearts">0</b></span>
- <button onclick="openShop()" style="pointer-events:auto">🛒 المتجر</button>
+ <span>❤️ <b id="lives">3</b></span>
+ <span>🪙 <b id="coins">0</b></span>
+ <span>⭐ <b id="score">0</b></span>
+ <button onclick="openShop()">🛒</button>
 </div>
 
 <div class="panel" id="menu">
  <div class="box">
   <h1>🚀 SPACE SURVIVOR</h1>
-  <p>استعد لخوض مغامرة فضائية!</p>
+  <p>أهلاً بك في الفضاء!</p>
   <p>اختر مستوى الصعوبة</p>
   <button onclick="start('easy')">سهل</button>
   <button onclick="start('normal')">متوسط</button>
   <button onclick="start('hard')">صعب</button>
-  <br>
-  <button onclick="openShop()">🛒 متجر التطويرات</button>
-  <p><small>حرّك السفينة بالماوس أو الإصبع وأطلق النار تلقائيًا.</small></p>
+  <p>🪙 رصيدك: <b id="menuCoins">0</b></p>
+  <button onclick="openShop()">🛒 المتجر</button>
+  <p><small>حرّك السفينة بالماوس أو الإصبع.</small></p>
  </div>
 </div>
 
 <div class="panel hidden" id="shop">
+ <button id="closeShop" onclick="closeShop()">✕</button>
  <div class="box">
   <h1>🛒 متجر التطويرات</h1>
-  <p>رصيدك: ❤️ <b id="shopMoney">0</b></p>
+  <p>🪙 رصيدك: <b id="shopMoney">0</b></p>
   <div id="items"></div>
   <button class="secondary" onclick="closeShop()">رجوع</button>
  </div>
@@ -87,9 +98,11 @@ small{color:#b7c8e8;line-height:2}
 <div class="panel hidden" id="over">
  <div class="box">
   <h1>💥 انتهت الرحلة!</h1>
-  <p>نتيجتك: <b id="final">0</b></p>
+  <p>نتيجتك: <b id="finalScore">0</b></p>
+  <p>🪙 رصيدك: <b id="finalCoins">0</b></p>
   <button onclick="start('normal')">إعادة اللعب</button>
   <button onclick="showMenu()">القائمة الرئيسية</button>
+  <button onclick="openShop()">المتجر</button>
  </div>
 </div>
 
@@ -100,180 +113,191 @@ const canvas=document.getElementById("canvas");
 const ctx=canvas.getContext("2d");
 const game=document.getElementById("game");
 
-let W,H,ship,meteors,bullets,hearts,stars,planets;
-let score=0,coins=Number(localStorage.coins||0);
-let upgrades=JSON.parse(localStorage.upgrades||'{"fire":0,"shield":0,"magnet":0}');
-let running=false,paused=false;
-let difficulty="normal",last=0,meteorTimer=0,heartTimer=0,fireTimer=0;
-let shieldTime=0;
+let W,H,ship;
+let meteors=[],bullets=[],hearts=[],coinsDrops=[],particles=[],stars=[];
+let lives=3,score=0;
+let coins=Number(localStorage.coins||0);
+let upgrades=JSON.parse(localStorage.upgrades||
+'{"fire":0,"shield":0,"magnet":0}');
+
+let running=false;
+let difficulty="normal";
+let last=0,meteorTimer=0,heartTimer=0,coinTimer=0,fireTimer=0;
+let shieldCharges=0;
+let invincible=0;
+
+const settings={
+ easy:{speed:2,spawn:75,heart:300,coin:250},
+ normal:{speed:4,spawn:48,heart:360,coin:300},
+ hard:{speed:6,spawn:27,heart:450,coin:360}
+};
 
 const shopItems=[
- {id:"fire",name:"⚡ سرعة إطلاق النار",cost:30,desc:"زيادة سرعة إطلاق الطلقات."},
- {id:"shield",name:"🛡️ درع الحماية",cost:50,desc:"حماية إضافية عند الاصطدام."},
- {id:"magnet",name:"🧲 مغناطيس القلوب",cost:40,desc:"يجذب القلوب نحو السفينة."}
+ {id:"fire",name:"⚡ سرعة إطلاق النار",cost:30,desc:"إطلاق أسرع."},
+ {id:"shield",name:"🛡️ درع الحماية",cost:50,desc:"حماية إضافية من اصطدام واحد."},
+ {id:"magnet",name:"🧲 مغناطيس العملات",cost:40,desc:"يجذب العملات نحو السفينة."}
 ];
 
 function resize(){
  W=canvas.width=game.clientWidth;
  H=canvas.height=game.clientHeight;
+ initStars();
 }
 window.addEventListener("resize",resize);
+
+function initStars(){
+ stars=Array.from({length:100},()=>({
+  x:Math.random()*W,y:Math.random()*H,
+  size:Math.random()*2+.5,speed:Math.random()*1.5+.3
+ }));
+}
 resize();
 
 function save(){
  localStorage.coins=coins;
  localStorage.upgrades=JSON.stringify(upgrades);
+ updateHUD();
+}
+
+function updateHUD(){
+ document.getElementById("lives").textContent=lives;
+ document.getElementById("coins").textContent=coins;
+ document.getElementById("score").textContent=score;
+ document.getElementById("menuCoins").textContent=coins;
+ document.getElementById("shopMoney").textContent=coins;
 }
 
 function show(id){
  ["menu","shop","over"].forEach(x=>
- document.getElementById(x).classList.toggle("hidden",x!==id));
+ document.getElementById(x).classList.toggle("hidden",x!==id)
+ );
 }
 
 function showMenu(){
  running=false;
  show("menu");
-}
-
-function openShop(){
- running=false;
- document.getElementById("shopMoney").textContent=coins;
- renderShop();
- show("shop");
-}
-
-function closeShop(){
- if(ship){
-  running=true;
-  last=performance.now();
-  requestAnimationFrame(loop);
- }else showMenu();
-}
-
-function renderShop(){
- const box=document.getElementById("items");
- box.innerHTML="";
- shopItems.forEach(item=>{
-  const level=upgrades[item.id];
-  let div=document.createElement("div");
-  div.className="item";
-  let button=document.createElement("button");
-  button.textContent=level>=5?"مكتمل":"شراء";
-  button.disabled=level>=5||coins<item.cost*(level+1);
-  button.onclick=()=>buy(item);
-  div.innerHTML=`<b>${item.name}</b><br>
-  <small>${item.desc}<br>المستوى: ${level}/5<br>
-  السعر: ${item.cost*(level+1)} قلب</small>`;
-  div.appendChild(button);
-  box.appendChild(div);
- });
-}
-
-function buy(item){
- let cost=item.cost*(upgrades[item.id]+1);
- if(coins<cost||upgrades[item.id]>=5)return;
- coins-=cost;
- upgrades[item.id]++;
- save();
- document.getElementById("shopMoney").textContent=coins;
- renderShop();
+ updateHUD();
 }
 
 function start(level){
  difficulty=level;
+ lives=3;
  score=0;
  meteors=[];bullets=[];hearts=[];
- ship={x:W/2,y:H-90,r:22};
- shieldTime=0;
- meteorTimer=0;heartTimer=0;fireTimer=0;
+ coinsDrops=[];particles=[];
+ meteorTimer=0;heartTimer=0;coinTimer=0;fireTimer=0;
+ shieldCharges=upgrades.shield;
+ invincible=0;
+
+ ship={x:W/2,y:H-85,r:20};
  running=true;
- paused=false;
- document.getElementById("score").textContent=0;
+ updateHUD();
  show("none");
  last=performance.now();
  requestAnimationFrame(loop);
 }
 
-function pointer(e){
- if(!running||!ship)return;
+// التحكم بالسفينة
+
+function moveShip(e){
+ if(!running)return;
  const r=canvas.getBoundingClientRect();
  ship.x=Math.max(25,Math.min(W-25,(e.clientX-r.left)*W/r.width));
- ship.y=Math.max(H*.4,Math.min(H-35,(e.clientY-r.top)*H/r.height));
+ ship.y=Math.max(H*.35,Math.min(H-35,(e.clientY-r.top)*H/r.height));
 }
 
 canvas.addEventListener("pointerdown",e=>{
- pointer(e);
  canvas.setPointerCapture(e.pointerId);
+ moveShip(e);
 });
 canvas.addEventListener("pointermove",e=>{
- if(e.buttons||e.pointerType==="touch")pointer(e);
+ if(e.buttons||e.pointerType==="touch")moveShip(e);
 });
 
-function initSpace(){
- stars=Array.from({length:100},()=>({
- x:Math.random()*W,y:Math.random()*H,
- s:Math.random()*2+.5,v:Math.random()*1.5+.3
- }));
- planets=[
- {x:W*.18,y:H*.25,r:45,color:"#6346a8"},
- {x:W*.82,y:H*.48,r:28,color:"#246caa"}
- ];
-}
-initSpace();
+// الخلفية
 
 function background(dt){
  ctx.fillStyle="#070b1c";
  ctx.fillRect(0,0,W,H);
+
  stars.forEach(s=>{
-  s.y+=s.v*dt;
+  s.y+=s.speed*dt;
   if(s.y>H)s.y=0;
   ctx.fillStyle="white";
-  ctx.globalAlpha=.35+Math.random()*.55;
+  ctx.globalAlpha=.6;
   ctx.beginPath();
-  ctx.arc(s.x,s.y,s.s,0,Math.PI*2);
+  ctx.arc(s.x,s.y,s.size,0,Math.PI*2);
   ctx.fill();
  });
  ctx.globalAlpha=1;
- planets.forEach(p=>{
-  let g=ctx.createRadialGradient(p.x-p.r*.3,p.y-p.r*.3,2,p.x,p.y,p.r);
-  g.addColorStop(0,"#b6a4ff");
-  g.addColorStop(1,p.color);
-  ctx.fillStyle=g;
-  ctx.beginPath();
-  ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-  ctx.fill();
- });
+
+ ctx.fillStyle="#34256f";
+ ctx.beginPath();
+ ctx.arc(W*.15,H*.22,38,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#174b79";
+ ctx.beginPath();
+ ctx.arc(W*.84,H*.47,27,0,Math.PI*2);
+ ctx.fill();
 }
+
+// السفينة
 
 function drawShip(){
  ctx.save();
  ctx.translate(ship.x,ship.y);
+
+ if(invincible>0){
+  ctx.globalAlpha=.4+.6*Math.sin(performance.now()*.02);
+ }
+
  ctx.shadowColor="#45dfff";
- ctx.shadowBlur=18;
+ ctx.shadowBlur=20;
  ctx.fillStyle="#39cfff";
+
  ctx.beginPath();
  ctx.moveTo(0,-27);
- ctx.lineTo(19,19);
+ ctx.lineTo(20,20);
  ctx.lineTo(0,11);
- ctx.lineTo(-19,19);
+ ctx.lineTo(-20,20);
  ctx.closePath();
  ctx.fill();
- ctx.fillStyle="#fff";
+
+ ctx.fillStyle="white";
  ctx.beginPath();
  ctx.ellipse(0,-3,5,10,0,0,Math.PI*2);
  ctx.fill();
+
  ctx.fillStyle="#ff9d38";
  ctx.beginPath();
- ctx.moveTo(-7,18);ctx.lineTo(0,31+Math.random()*7);
- ctx.lineTo(7,18);ctx.fill();
- if(shieldTime>0){
-  ctx.strokeStyle="#5affff";
+ ctx.moveTo(-7,18);
+ ctx.lineTo(0,32+Math.random()*5);
+ ctx.lineTo(7,18);
+ ctx.fill();
+
+ if(shieldCharges>0){
+  ctx.strokeStyle="#55ffff";
   ctx.lineWidth=3;
   ctx.beginPath();
-  ctx.arc(0,0,34,0,Math.PI*2);
+  ctx.arc(0,0,35,0,Math.PI*2);
   ctx.stroke();
  }
+
  ctx.restore();
+}
+
+// إنشاء النيازك
+
+function createMeteor(){
+ let r=15+Math.random()*23;
+ meteors.push({
+  x:r+Math.random()*(W-r*2),
+  y:-40,r,
+  speed:settings[difficulty].speed*(.7+Math.random()*.7),
+  rot:Math.random()*6,
+  seed:Math.random()*10
+ });
 }
 
 function drawMeteor(m){
@@ -284,143 +308,335 @@ function drawMeteor(m){
  ctx.strokeStyle="#e7a27e";
  ctx.lineWidth=2;
  ctx.beginPath();
+
  for(let i=0;i<9;i++){
   let a=i*Math.PI*2/9;
   let r=m.r*(.75+Math.sin(i*5+m.seed)*.2);
   let x=Math.cos(a)*r,y=Math.sin(a)*r;
-  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  if(i===0)ctx.moveTo(x,y);
+  else ctx.lineTo(x,y);
  }
- ctx.closePath();ctx.fill();ctx.stroke();
- ctx.fillStyle="#71483c";
- ctx.beginPath();ctx.arc(-m.r*.3,-m.r*.2,m.r*.18,0,7);ctx.fill();
+ ctx.closePath();
+ ctx.fill();
+ ctx.stroke();
  ctx.restore();
 }
 
-function drawHeart(h){
- ctx.save();
- ctx.translate(h.x,h.y);
- ctx.fillStyle="#ff416b";
- ctx.shadowColor="#ff416b";
- ctx.shadowBlur=14;
- ctx.font="25px Arial";
- ctx.textAlign="center";
- ctx.fillText("♥",0,8);
- ctx.restore();
-}
+// انفجار
 
-function fire(){
- let rate=Math.max(7,17-upgrades.fire*2);
- if(fireTimer<rate)return;
- fireTimer=0;
- bullets.push({x:ship.x,y:ship.y-25});
-}
-
-function end(){
- running=false;
- document.getElementById("final").textContent=score;
- show("over");
-}
-
-function loop(t){
- if(!running)return;
- let dt=Math.min((t-last)/16.67,2);
- last=t;
- background(dt);
-
- let base=difficulty==="easy"?2.5:difficulty==="hard"?5:3.7;
- let speed=base+score/800;
-
- meteorTimer+=dt;
- heartTimer+=dt;
- fireTimer+=dt;
-
- if(meteorTimer>Math.max(17,45-score/100)){
-  let r=15+Math.random()*22;
-  meteors.push({
-   x:r+Math.random()*(W-2*r),y:-40,r,
-   speed:speed*(.7+Math.random()*.8),
-   rot:Math.random()*6,seed:Math.random()*10
+function explosion(x,y){
+ for(let i=0;i<20;i++){
+  let a=Math.random()*Math.PI*2;
+  let speed=Math.random()*5+1;
+  particles.push({
+   x,y,
+   vx:Math.cos(a)*speed,
+   vy:Math.sin(a)*speed,
+   life:1,
+   size:Math.random()*5+2
   });
-  meteorTimer=0;
  }
+}
 
- if(heartTimer>105){
-  hearts.push({x:20+Math.random()*(W-40),y:-30});
-  heartTimer=0;
+function updateParticles(dt){
+ particles.forEach(p=>{
+  p.x+=p.vx*dt;
+  p.y+=p.vy*dt;
+  p.life-=.035*dt;
+  ctx.globalAlpha=Math.max(0,p.life);
+  ctx.fillStyle="#ffad45";
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+  ctx.fill();
+ });
+ ctx.globalAlpha=1;
+ particles=particles.filter(p=>p.life>0);
+}
+
+// إطلاق النار
+
+function fire(dt){
+ fireTimer+=dt;
+ let rate=Math.max(5,17-upgrades.fire*2);
+
+ if(fireTimer>=rate){
+  fireTimer=0;
+  bullets.push({x:ship.x,y:ship.y-25});
  }
+}
 
- fire();
-
+function drawBullets(dt){
  bullets.forEach(b=>{
-  b.y-=9*dt;
+  b.y-=10*dt;
   ctx.fillStyle="#65edff";
-  ctx.shadowColor="#65edff";ctx.shadowBlur=12;
+  ctx.shadowColor="#65edff";
+  ctx.shadowBlur=12;
   ctx.fillRect(b.x-3,b.y,6,17);
   ctx.shadowBlur=0;
  });
+ bullets=bullets.filter(b=>b.y>-20);
+}
 
- meteors.forEach(m=>{
-  m.y+=m.speed*dt;
-  m.rot+=.01*dt;
-  drawMeteor(m);
- });
+// جمع الأرواح
 
- hearts.forEach(h=>{
-  if(upgrades.magnet>0){
-   let d=Math.hypot(ship.x-h.x,ship.y-h.y);
-   if(d<130+upgrades.magnet*45){
-    h.x+=(ship.x-h.x)*.045*dt;
-    h.y+=(ship.y-h.y)*.045*dt;
-   }
-  }
-  h.y+=speed*.65*dt;
-  drawHeart(h);
+function drawHeart(h){
+ ctx.save();
+ ctx.fillStyle="#ff416b";
+ ctx.shadowColor="#ff416b";
+ ctx.shadowBlur=15;
+ ctx.font="27px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("♥",h.x,h.y);
+ ctx.restore();
+}
+
+// العملات
+
+function drawCoin(c){
+ ctx.save();
+ ctx.fillStyle="#ffd84b";
+ ctx.shadowColor="#ffd84b";
+ ctx.shadowBlur=15;
+ ctx.beginPath();
+ ctx.arc(c.x,c.y,10,0,Math.PI*2);
+ ctx.fill();
+ ctx.fillStyle="#9b6900";
+ ctx.font="bold 12px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("$",c.x,c.y+4);
+ ctx.restore();
+}
+
+// خسارة حياة
+
+function loseLife(){
+ if(invincible>0)return;
+
+ if(shieldCharges>0){
+  shieldCharges--;
+  invincible=100;
+  return;
+ }
+
+ lives--;
+ invincible=100;
+
+ explosion(ship.x,ship.y);
+ updateHUD();
+
+ if(lives<=0){
+  endGame();
+ }
+}
+
+function endGame(){
+ running=false;
+ document.getElementById("finalScore").textContent=score;
+ document.getElementById("finalCoins").textContent=coins;
+ show("over");
+}
+
+// المتجر
+
+function openShop(){
+ running=false;
+ renderShop();
+ updateHUD();
+ show("shop");
+}
+
+function closeShop(){
+ if(ship && lives>0 && document.getElementById("over").classList.contains("hidden")
+ && document.getElementById("menu").classList.contains("hidden")){
+  running=true;
+  last=performance.now();
+  show("none");
+  requestAnimationFrame(loop);
+ }else if(document.getElementById("over").classList.contains("hidden")){
+  show("menu");
+ }else{
+  show("over");
+ }
+}
+
+function renderShop(){
+ const box=document.getElementById("items");
+ box.innerHTML="";
+
+ shopItems.forEach(item=>{
+  let level=upgrades[item.id];
+  let cost=item.cost*(level+1);
+
+  let div=document.createElement("div");
+  div.className="item";
+  div.innerHTML=`
+   <b>${item.name}</b><br>
+   <small>${item.desc}<br>
+   المستوى: ${level}/5<br>
+   السعر: ${cost} 🪙</small>
+  `;
+
+  let button=document.createElement("button");
+  button.textContent=level>=5?"مكتمل":"شراء";
+  button.disabled=level>=5||coins<cost;
+  button.onclick=()=>buy(item);
+
+  div.appendChild(button);
+  box.appendChild(div);
  });
+}
+
+function buy(item){
+ let level=upgrades[item.id];
+ let cost=item.cost*(level+1);
+
+ if(level>=5||coins<cost)return;
+
+ coins-=cost;
+ upgrades[item.id]++;
+
+ if(item.id==="shield"&&ship){
+  shieldCharges++;
+ }
+
+ save();
+ renderShop();
+}
+
+// حلقة اللعبة
+
+function loop(time){
+ if(!running)return;
+
+ let dt=Math.min((time-last)/16.67,2);
+ last=time;
+
+ background(dt);
+
+ let config=settings[difficulty];
+
+ meteorTimer+=dt;
+ heartTimer+=dt;
+ coinTimer+=dt;
+
+ if(invincible>0)invincible-=dt;
+
+ fire(dt);
+ drawBullets(dt);
+ updateParticles(dt);
+
+ if(meteorTimer>=config.spawn){
+  createMeteor();
+  meteorTimer=0;
+ }
+
+ if(heartTimer>=config.heart){
+  hearts.push({
+   x:25+Math.random()*(W-50),
+   y:-30
+  });
+  heartTimer=0;
+ }
+
+ if(coinTimer>=config.coin){
+  coinsDrops.push({
+   x:25+Math.random()*(W-50),
+   y:-30
+  });
+  coinTimer=0;
+ }
+
+ // النيازك والطلقات
 
  for(let i=meteors.length-1;i>=0;i--){
   let m=meteors[i];
+
+  m.y+=m.speed*dt;
+  m.rot+=.01*dt;
+  drawMeteor(m);
+
+  let destroyed=false;
+
   for(let j=bullets.length-1;j>=0;j--){
    let b=bullets[j];
+
    if(Math.hypot(m.x-b.x,m.y-b.y)<m.r+5){
+    explosion(m.x,m.y);
+
     meteors.splice(i,1);
     bullets.splice(j,1);
+
     score+=10;
+    destroyed=true;
     break;
    }
   }
- }
- meteors.forEach(m=>{
+
+  if(destroyed)continue;
+
   if(Math.hypot(m.x-ship.x,m.y-ship.y)<m.r+ship.r){
-   if(shieldTime>0){
-    shieldTime=0;
-    m.y=H+100;
-   }else{
-    end();
+   meteors.splice(i,1);
+   loseLife();
+
+   if(!running)return;
+   continue;
+  }
+
+  if(m.y>H+60)meteors.splice(i,1);
+ }
+
+ // القلوب = أرواح إضافية
+
+ for(let i=hearts.length-1;i>=0;i--){
+  let h=hearts[i];
+
+  h.y+=config.speed*.65*dt;
+  drawHeart(h);
+
+  if(Math.hypot(ship.x-h.x,ship.y-h.y)<35){
+   lives++;
+   hearts.splice(i,1);
+   updateHUD();
+   continue;
+  }
+
+  if(h.y>H+30)hearts.splice(i,1);
+ }
+
+ // العملات = المتجر
+
+ for(let i=coinsDrops.length-1;i>=0;i--){
+  let c=coinsDrops[i];
+
+  if(upgrades.magnet>0){
+   let d=Math.hypot(ship.x-c.x,ship.y-c.y);
+   if(d<120+upgrades.magnet*50){
+    c.x+=(ship.x-c.x)*.05*dt;
+    c.y+=(ship.y-c.y)*.05*dt;
    }
   }
- });
 
- hearts.forEach(h=>{
-  if(Math.hypot(ship.x-h.x,ship.y-h.y)<35){
-   h.collected=true;
+  c.y+=config.speed*.65*dt;
+  drawCoin(c);
+
+  if(Math.hypot(ship.x-c.x,ship.y-c.y)<35){
    coins++;
+   coinsDrops.splice(i,1);
    save();
+   continue;
   }
- });
 
- meteors=meteors.filter(m=>m.y<H+60);
- bullets=bullets.filter(b=>b.y>-20);
- hearts=hearts.filter(h=>h.y<H+30&&!h.collected);
-
- document.getElementById("score").textContent=score;
- document.getElementById("hearts").textContent=coins;
-
- if(running){
-  if(shieldTime>0)shieldTime-=dt;
-  drawShip();
-  requestAnimationFrame(loop);
+  if(c.y>H+30)coinsDrops.splice(i,1);
  }
+
+ drawShip();
+ updateHUD();
+
+ if(running)requestAnimationFrame(loop);
 }
+
+updateHUD();
+show("menu");
 
 </script>
 </body>
